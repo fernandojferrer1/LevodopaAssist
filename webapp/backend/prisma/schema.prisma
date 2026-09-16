@@ -50,8 +50,19 @@ model Measurement {
   amplitudeDecrementPct Float? // % de cambio de amplitud entre el primer y el último tercio de la secuencia (bradicinesia: "sequence effect")
   durationDecrementPct  Float? // % de cambio de duración de contracción entre el primer y el último tercio de la secuencia
   durationCvPct         Float? // Coeficiente de variación (%) de la duración de contracción: irregularidad del movimiento
-  peakToBaseRatio       Float? // peakMax / yyn: amplitud de pico normalizada contra el tono de reposo de la sesión
+  peakToBaseRatio       Float? // peakMax / yyn: amplitud de pico normalizada contra el piso de reposo de la sesión
   iemg                  Float? // Integral aproximada de la señal (mV·ms) sobre toda la ventana: actividad muscular total (tono + fásica)
+
+  // --- Los dos niveles de reposo, que hasta el 16/09/2026 estaban mezclados en `yyn` ---
+  // `yyn` es el PISO: el nivel con el músculo realmente quieto (p10 de la señal). Es una
+  // REFERENCIA - la amplitud de las contracciones y peakToBaseRatio se miden contra él.
+  // `restingToneMv` es el TONO: el promedio entre contracciones ya sin los flancos de subida
+  // y bajada. Es una MEDICIÓN - dice cuánto le falta al músculo para volver del todo.
+  restingToneMv           Float?
+  // (tono - piso) / amplitud, en %. Referencia en sujeto sano: 2,5% / 2,7% / 2,3% sobre las tres
+  // mediciones del 16/09/2026. OJO: es UNA sola persona sana, el mismo día, el mismo electrodo.
+  // Sin registros de pacientes con Parkinson no se sabe si separa las dos poblaciones.
+  incompleteRelaxationPct Float?
 
   // De dónde salieron las contracciones de esta medición. Importa para no mezclar series:
   // "firmware" = las contó el equipo en vivo con el umbral de su calibración.

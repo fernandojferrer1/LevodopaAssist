@@ -80,6 +80,17 @@ const DURACION_MINIMA_MS = 80;
 const AMPLITUD_MINIMA_MV = 300;
 
 /**
+ * Umbral de "pie", como fracción de la amplitud: hasta dónde llega la contracción
+ * por abajo. Todo lo que esté por encima de este nivel y pegado a una contracción
+ * detectada es flanco de subida o de bajada, o sea parte de la contracción.
+ *
+ * Se usa para separar los dos niveles de reposo que hasta ahora estaban mezclados
+ * en un solo número (ver restingFloor y restingTone abajo). Mismo valor que
+ * `fraccionPieReposo` en el firmware, para que ambos midan lo mismo.
+ */
+const FRACCION_PIE = 0.1;
+
+/**
  * Salto máximo admisible entre muestras consecutivas, como fracción de la
  * amplitud. Sirve para rechazar mediciones que NO son una envolvente.
  *
@@ -129,8 +140,42 @@ export interface DetectedContraction {
 
 export interface DetectionResult {
   contractions: DetectedContraction[];
-  /** Nivel de reposo estimado (p10), en mV. */
+  /**
+   * PISO de reposo (p10), en mV. Es el nivel cuando el músculo está realmente
+   * quieto, y funciona como REFERENCIA: la amplitud de cada contracción y la
+   * relación pico/base se miden desde acá, así que tiene que estar lo más limpio
+   * posible de artefactos. Es el mismo valor que se guarda como `yyn`.
+   */
   baseline: number;
+  /**
+   * TONO de reposo, en mV: nivel medio entre contracciones, ya sin los flancos de
+   * subida y bajada. A diferencia del piso, esto no es una referencia sino una
+   * MEDICIÓN: dice cuánto le falta al músculo para volver del todo antes del
+   * siguiente apriete.
+   *
+   * Está siempre por encima del piso o igual. La diferencia entre ambos es
+   * `incompleteRelaxationPct`.
+   */
+  restingTone: number;
+  /**
+   * (tono - piso) / amplitud, en %. Cuánto NO se relaja el músculo entre
+   * contracciones.
+   *
+   * REFERENCIA MEDIDA en un sujeto sano (Fernando, 16/09/2026), sobre las tres
+   * mediciones con envolvente de ese día: 2,5% (#6), 2,7% (#7) y 2,3% (#8).
+   *
+   * Es un rango estrecho, y lo notable es que la #6 cae adentro pese a tener peor
+   * señal que las otras dos (reposo 1267 mV contra 877, y amplitud menor). O sea
+   * que la métrica no se movió con la calidad de la adquisición, que era el riesgo
+   * principal.
+   *
+   * ADVERTENCIA IGUAL: son tres mediciones de UNA sola persona sana, tomadas el
+   * mismo día con el mismo electrodo. No hay ningún registro de un paciente con
+   * Parkinson. Que el número sea estable acá no dice nada sobre si separa las dos
+   * poblaciones. Se calcula y se guarda para ir juntando el dato, no para
+   * interpretarlo todavía.
+   */
+  incompleteRelaxationPct: number | null;
   /** Nivel de contracción estimado (p90), en mV. */
   peakLevel: number;
   threshold: number;
@@ -171,6 +216,8 @@ export function detectContractions(
     return {
       contractions: [],
       baseline: 0,
+      restingTone: 0,
+      incompleteRelaxationPct: null,
       peakLevel: 0,
       threshold: 0,
       closeThreshold: 0,
@@ -197,6 +244,8 @@ export function detectContractions(
   const rechazo = (reason: DetectionResult["reason"]): DetectionResult => ({
     contractions: [],
     baseline,
+    restingTone: baseline,
+    incompleteRelaxationPct: null,
     peakLevel,
     threshold,
     closeThreshold,
@@ -282,9 +331,38 @@ export function detectContractions(
     contractions[0].truncated = true;
   }
 
+  // --- TONO de reposo: promedio entre contracciones, con los flancos afuera ---
+  // Cada contracción se extiende hacia atrás y hacia adelante mientras la señal siga
+  // por encima del umbral de pie. Lo que queda después de sacar esos tramos es el
+  // músculo realmente abajo, y su promedio es el tono.
+  const footThreshold = baseline + FRACCION_PIE * amplitude;
+  const esContraccion = new Array<boolean>(n).fill(false);
+
+  for (const c of contractions) {
+    let i = Math.max(0, Math.min(n - 1, Math.round(c.startMs / sampleMs)));
+    let j = Math.max(0, Math.min(n - 1, Math.round((c.startMs + c.durationMs) / sampleMs)));
+    while (i > 0 && rawSamples[i - 1] > footThreshold) i--;
+    while (j < n - 1 && rawSamples[j + 1] > footThreshold) j++;
+    for (let k = i; k <= j; k++) esContraccion[k] = true;
+  }
+
+  const muestrasTono = rawSamples.filter((_, i) => !esContraccion[i]);
+  // Si no quedó nada abajo (contracciones encadenadas sin reposo real en el medio),
+  // no hay tono que medir: se cae al piso y la métrica queda en null en vez de
+  // inventar un número sobre cero muestras.
+  const restingTone = muestrasTono.length
+    ? muestrasTono.reduce((s, v) => s + v, 0) / muestrasTono.length
+    : baseline;
+  const incompleteRelaxationPct =
+    muestrasTono.length && amplitude > 0
+      ? ((restingTone - baseline) / amplitude) * 100
+      : null;
+
   return {
     contractions,
     baseline,
+    restingTone,
+    incompleteRelaxationPct,
     peakLevel,
     threshold,
     closeThreshold,

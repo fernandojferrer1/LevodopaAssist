@@ -198,6 +198,11 @@ measurementsForPatientRouter.post("/", async (req, res) => {
       iemg: derived.iemg,
       detectionSource: usarBackend ? "backend" : "firmware",
       detectionNote: usarBackend ? null : (deteccion?.reason ?? "sin_senal_cruda"),
+      // Los dos niveles de reposo solo tienen sentido si la señal se pudo analizar. Cuando se
+      // cae al resumen del firmware, ese manda un único valor mezclado y no hay forma de
+      // separarlo, así que quedan en null en vez de guardar un número que no significa eso.
+      restingToneMv: usarBackend ? deteccion!.restingTone : null,
+      incompleteRelaxationPct: usarBackend ? deteccion!.incompleteRelaxationPct : null,
       rawSamplesJson: rawSamples ? JSON.stringify(rawSamples) : null,
       contractions: {
         create: contraccionesFinales.map(

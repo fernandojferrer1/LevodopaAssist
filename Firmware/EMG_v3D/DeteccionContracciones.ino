@@ -65,7 +65,11 @@ void procesarMuestra() {
   fn = analogReadMilliVolts(pinSenal);
   envn = filtrarEnvolvente(fn);
 
-  if (!contr) { // si no hay contracción, promedio el nivel base
+  // TONO de reposo: promedio de la envolvente en los instantes en que el músculo está de verdad
+  // abajo. La condición NO es solo "!contr": el flanco de subida antes de cruzar el umbral y el
+  // de bajada después de cerrarse también caen bajo "!contr", y son parte de la contracción.
+  // Hay que exigir además que la señal esté por debajo de threshPie (ver Config.h).
+  if (!contr && envn < threshPie) {
     yyn = adcFilter2.filter(envn);
   }
 

@@ -133,6 +133,10 @@ void calibrarUmbral() {
   thresh = (int)(reposoCalib + fraccionUmbralApertura * (float)amplitudCalib);
   threshClose = reposoCalib + fraccionUmbralCierre * (float)amplitudCalib;
 
+  // Hasta acá llega el flanco de una contracción. Por debajo de este nivel se considera que el
+  // músculo está realmente abajo, y solo ahí se actualiza el promedio de tono (ver Config.h).
+  threshPie = reposoCalib + fraccionPieReposo * (float)amplitudCalib;
+
   calib = false;
 
   // --- Chequeos, ANTES de gastar 10s midiendo ---

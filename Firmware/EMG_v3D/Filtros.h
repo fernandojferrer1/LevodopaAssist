@@ -7,11 +7,27 @@
 // "alpha": cuanto más chico, más lento/suave es el filtro (le da menos peso a
 // cada muestra nueva y más peso al historial acumulado).
 
-Ewma adcFilter2(0.05); // Promedia el nivel de reposo (yyn), ahora sobre la envolvente.
+Ewma adcFilter2(0.05); // Promedia el TONO de reposo (yyn) sobre la envolvente. El alpha real lo
+                        // fija configurarFiltros(); el 0.05 de acá es solo el valor inicial.
 // CAMBIO: antes era 0.01 (~1.4s de constante de tiempo) - promediaba tanto que una tensión leve
 // y breve del músculo (tono/rigidez, sin llegar a una contracción completa) quedaba diluida entre
-// el resto de los 10s de reposo real y casi no se notaba en el valor final. Con 0.05 (~280ms de
-// constante de tiempo) el valor reacciona mucho más rápido a cambios reales de tono.
+// el resto de los 10s de reposo real y casi no se notaba en el valor final. Con 280ms de constante
+// de tiempo el valor reacciona mucho más rápido a cambios reales de tono.
+//
+// *** CORRECCIÓN 16/09/2026: el alpha de este filtro estaba FIJO en 0.05 y configurarFiltros()
+// nunca lo tocaba, aunque sí recalculaba el de los dos EWMA de la envolvente. La constante de
+// tiempo de un EWMA es tau = dt / alpha, así que 0.05 daba los 280 ms que dice el comentario
+// solo mientras el bucle corría a 71,4 Hz (dt = 14 ms). Desde que el muestreo pasó a 1 kHz
+// (dt = 1 ms) ese mismo alpha da tau = 20 ms: CATORCE VECES más rápido de lo previsto.
+//
+// Con 20 ms de constante, yyn no promedia el reposo: copia la envolvente instantánea, así que
+// sube con el flanco de la contracción en vez de ignorarlo. Simulado sobre la Medición06, el
+// error contra el reposo real (p10 = 1267 mV) era de +200 mV (15,8%) con tau 20 ms, contra
+// +43 mV (3,4%) con los 280 ms previstos.
+//
+// Es exactamente el bug que configurarFiltros() existe para evitar, descrito unas líneas más
+// abajo para envFilter1/2, que a este filtro nunca se le aplicó. ***
+const float REPOSO_TAU_MS = 280.0f; // constante de tiempo objetivo del promedio de tono
 // NOTA: adcFilter1 (EWMA 0.1 sobre la señal cruda) se eliminó. No servía para nada útil: a la
 // vieja tasa de muestreo de 71 Hz, un EWMA de alpha 0.1 tiene una frecuencia de corte de ~1,2 Hz
 // pero con una pendiente de apenas 6 dB/octava, así que dejaba pasar buena parte del ruido de red
@@ -162,6 +178,14 @@ void configurarFiltros(float dtMs) {
   envFilter2.alpha = a;
   envFilter1.reset();
   envFilter2.reset();
+
+  // Mismo ajuste para el promedio de tono de reposo. tau = dt / alpha, así que para que la
+  // constante de tiempo quede en REPOSO_TAU_MS corra el bucle a la velocidad que corra:
+  float aReposo = dtMs / REPOSO_TAU_MS;
+  if (aReposo > 0.9f) aReposo = 0.9f;
+  if (aReposo < 0.0005f) aReposo = 0.0005f;
+  adcFilter2.alpha = aReposo;
+  adcFilter2.reset();
 }
 
 // Cuánto dura la fase de medición de la tasa, al principio de la estabilización.

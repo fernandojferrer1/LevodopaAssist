@@ -194,6 +194,26 @@ int amplitudCalib; // picoCalib - reposoCalib: la amplitud de contracción de ES
 // los dos umbrales cuelgan de la misma escala, así que mover fraccionUmbralApertura no arrastra
 // la histéresis a un lugar imprevisto.
 const float fraccionUmbralCierre = 0.15f;  // threshClose = reposoCalib + fraccionUmbralCierre * amplitudCalib
+
+// --- Umbral de "pie": hasta dónde llega la contracción por abajo ---
+// El promedio de tono de reposo (yyn) se actualizaba en todo instante en que no había una
+// contracción ABIERTA, o sea con la condición "!contr". El problema es que una contracción no
+// empieza cuando cruza el umbral: empieza antes, cuando el músculo arranca a subir, y tampoco
+// termina cuando baja del umbral de cierre. Todo el flanco de subida previo y todo el de bajada
+// posterior caen bajo "!contr" y entraban al promedio, empujándolo hacia arriba.
+//
+// MEDIDO sobre Medición06: el equipo reportó 1386 mV de reposo cuando el reposo real (p10) era
+// 1267. Son 119 mV de más, un 9,4% inflado, y se propagaba a la relación pico/base (1,89 contra
+// 2,06 real).
+//
+// Ahora yyn solo se actualiza cuando la señal está por debajo de este umbral, o sea cuando el
+// músculo está de verdad abajo y no en el flanco de una contracción. Simulado sobre Medición06,
+// con el alpha ya corregido, el error baja de 43 mV (3,4%) a 12 mV (1,0%).
+//
+// El valor es poco sensible: entre 0,05 y 0,30 el resultado se mueve de 1270 a 1310 mV. Se eligió
+// 0,10 porque deja bien afuera los flancos sin recortar tanto como para quedarse sin muestras.
+const float fraccionPieReposo = 0.10f;
+float threshPie; // = reposoCalib + fraccionPieReposo * amplitudCalib (se calcula en la calibración)
 const unsigned long minBelowCloseMs = 100; // tiempo mínimo (ms) por debajo de threshClose para confirmar el cierre
 bool belowClose = false;           // true = la señal está actualmente por debajo de threshClose, esperando confirmar
 unsigned long belowCloseStart = 0; // instante (millis()) en que la señal cruzó por debajo de threshClose
