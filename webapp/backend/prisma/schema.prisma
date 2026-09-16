@@ -53,6 +53,17 @@ model Measurement {
   peakToBaseRatio       Float? // peakMax / yyn: amplitud de pico normalizada contra el tono de reposo de la sesión
   iemg                  Float? // Integral aproximada de la señal (mV·ms) sobre toda la ventana: actividad muscular total (tono + fásica)
 
+  // De dónde salieron las contracciones de esta medición. Importa para no mezclar series:
+  // "firmware" = las contó el equipo en vivo con el umbral de su calibración.
+  // "backend"  = las recalculó el backend sobre rawSamplesJson (ver contractionDetection.ts),
+  //              con el umbral anclado a la amplitud. Es el método preferido desde el
+  //              16/09/2026; el del firmware queda como respaldo cuando la señal grabada no
+  //              se puede analizar (mediciones anteriores a la envolvente, electrodo suelto).
+  detectionSource String  @default("firmware")
+  // Si detectionSource es "firmware", por qué se descartó el recálculo. Ver el campo `reason`
+  // de DetectionResult: sin_contraste | senal_sin_envolvente | muestras_insuficientes.
+  detectionNote   String?
+
   rawSamplesJson String?
   createdAt      DateTime @default(now())
 

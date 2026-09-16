@@ -23,7 +23,8 @@ void ledEstabilizando() { // Rojo: esperando que se cargue el capacitor de acopl
   digitalWrite(ledAzul, LOW);
 }
 
-void ledCalibrando() { // Verde: tomando el rango de la señal en reposo para fijar el umbral
+void ledCalibrando() { // Verde: el paciente hace UNA contracción de referencia para fijar el umbral
+                        // (durante el verde NO hay que quedarse quieto: ver calibrarUmbral)
   digitalWrite(ledRojo, LOW);
   digitalWrite(ledVerde, HIGH);
   digitalWrite(ledAzul, LOW);

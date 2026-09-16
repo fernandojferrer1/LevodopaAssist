@@ -112,26 +112,73 @@ int peak_time[size]; // Instante (millis()) en que se registró el pico de cada 
 
 int thresh; // Umbral (mV) que separa "hay contracción" de "no hay contracción". Se calcula una
             // sola vez, en la calibración, al principio de cada medición.
-// CAMBIO: antes "thresh" era una fracción fija del RANGO (max-min) de la señal en reposo
-// (thresh = min + (maxx-min)*threshEntryFraction). Ese cálculo es sensible a outliers: un solo
-// pico de ruido durante los 2s de calibración corría el umbral para toda la medición, y
-// pacientes con distinto nivel de ruido de base necesitaban una fracción distinta para lograr
-// la misma sensibilidad real. Ahora "thresh" es media + calibSigmaK * desvío estándar de la
-// señal de reposo (ver Calibracion.ino), un cálculo estadístico más robusto que se autoajusta
-// al ruido de base de cada paciente/sesión sin tocar código. La versión anterior (min/max) queda
-// guardada en Firmware/EMG_v3D_backup_2026-09-07_calibracion-minmax/ por si hace falta volver.
-const float calibSigmaK = 4.0; // thresh = mediaReposo + calibSigmaK * desvioReposo, calculado
-                                // ahora sobre la ENVOLVENTE (no sobre la cruda). Sobre la
-                                // envolvente de angie_Medición01 el reposo da media 775 mV y
-                                // desvío 176 mV, así que k=4 deja el umbral en ~1480 mV, bien
-                                // dentro de la zona estable (1000-2000 mV) verificada en los
-                                // datos. Más alto = menos sensible.
+// *** CAMBIO IMPORTANTE (16/09/2026): el umbral ya NO se calcula como media + k*desvío. ***
+//
+// PROBLEMA DIAGNOSTICADO sobre Fernando José Ferrer_Medición06: el equipo fijó el umbral en
+// 2942 mV cuando el máximo que alcanza la señal es 2616 mV. Detectó 0 contracciones sobre 15
+// perfectamente marcadas.
+//
+// La causa es un desacople entre el protocolo real y lo que suponía el código. Durante los 2s
+// de calibración el paciente HACE UNA CONTRACCIÓN DE REFERENCIA - esa es la calibración. Pero
+// "media + k*desvío" está pensada para una ventana de una sola cosa: ruido alrededor de un
+// nivel. Con dos niveles adentro (reposo y contracción) se confunde de forma predecible:
+//   - la media cae ENTRE el reposo y el pico, en un valor que la señal casi no visita;
+//   - el desvío ya no mide ruido, mide la DISTANCIA reposo-pico (485 mV medidos);
+//   - el umbral termina a cuatro veces la altura de la contracción por encima del punto medio.
+// Lo perverso es que cuanto MÁS marcada sale la contracción de referencia, más se dispara el
+// umbral: la fórmula castiga justo lo que se hace bien.
+//
+// SOLUCIÓN: anclar el umbral a la AMPLITUD de la contracción de referencia, no al ruido. En vez
+// de una pregunta ("¿cuánto se dispersa esto?") se hacen dos, por percentiles:
+//   reposo = p10 de la ventana  (las contracciones no lo mueven: son minoría de las muestras)
+//   pico   = p98 de la ventana  (el nivel que alcanza la contracción de referencia)
+//   thresh = reposo + fraccionUmbralApertura * (pico - reposo)
+//
+// Sobre la ventana equivalente de Medición06 (reposo 1252, pico 2515) da 1631 mV, bien adentro
+// de la meseta donde el conteo es estable: cualquier umbral entre 1450 y 2375 mV devuelve las
+// mismas 15 contracciones.
+//
+// POR QUÉ ESTO SIRVE PARA LAS DOS POBLACIONES: el umbral pasa a ser una fracción de la amplitud
+// DE CADA PERSONA. Un sano con 1263 mV de amplitud queda con umbral 1631; un paciente con la
+// mitad de fuerza (600 mV sobre un reposo de 1300) queda con 1480. Misma sensibilidad relativa,
+// sin tocar ninguna constante por paciente.
+//
+// Se descartaron dos alternativas, verificadas sobre los datos:
+//   - mediana + MAD: las contracciones ocupan ~40% de la ventana de medición, cerca del 50%
+//     donde la mediana se rompe. Dio un sigma robusto de 445 mV, PEOR que el original.
+//   - mínimo/máximo: son una sola muestra cada uno, un pico suelto arruina la referencia.
+// La versión con media+sigma queda en Firmware/EMG_v3D_backup_2026-09-07_calibracion-minmax/
+// y en el historial de git por si hace falta volver.
+
+// Percentiles que se usan sobre la ventana de calibración. El pico va en 98 y no en 95 porque
+// la contracción de referencia es UNA sola y breve (~300 ms sobre 2000 ms de ventana = 15%), y
+// las muestras que están realmente cerca del pico son un subconjunto todavía más chico de eso:
+// con p95 el estimador se queda por debajo del pico real y el umbral sale bajo. Si alguna vez
+// se cambia el protocolo a una contracción sostenida o a varias seguidas, p95 alcanza y sobra.
+const float percentilReposo = 0.10f;
+const float percentilPico = 0.98f;
+
+// Umbral de apertura como fracción de la amplitud de referencia. 0,30 es deliberadamente bajo:
+// si el paciente decrementa hasta el 40% de su amplitud inicial, esas contracciones débiles
+// SIGUEN cruzando el umbral y quedan registradas. Con 0,50 se perderían, y perder las
+// contracciones decrementadas es perder justo el dato clínico que se busca medir.
+const float fraccionUmbralApertura = 0.30f;
+
+// Amplitud mínima (mV) que tiene que haber entre el reposo y el pico para dar la calibración por
+// válida. Si no se llega, es que no hubo contracción de referencia (el paciente no apretó, o el
+// electrodo está mal): se avisa por LED en vez de gastar 10s midiendo con un umbral inventado.
+const int amplitudMinimaCalib = 300;
 
 float threshClose; // Umbral de cierre (histéresis): más bajo que "thresh", se calcula junto con
                     // él en la calibración. Una contracción solo se da por terminada cuando la
                     // señal baja de ESTE umbral (no de "thresh") de forma sostenida.
-float reposoCalib; // Nivel medio de la envolvente en reposo, medido en la calibración. Se guarda
-                    // porque el umbral de cierre se calcula RELATIVO a él (ver abajo).
+float reposoCalib; // Nivel de reposo de la envolvente (p10 de la ventana de calibración). Se guarda
+                    // porque los dos umbrales se calculan RELATIVOS a él (ver abajo).
+int picoCalib;     // Nivel de la contracción de referencia (p98 de la ventana de calibración).
+int amplitudCalib; // picoCalib - reposoCalib: la amplitud de contracción de ESTE paciente, en esta
+                    // sesión, con estos electrodos puestos en este lugar. Es la escala contra la
+                    // que se miden los dos umbrales, y la que hace que el equipo se autoajuste
+                    // entre una persona sana y una con Parkinson sin tocar constantes.
 // CAMBIO: antes el umbral de cierre era una fracción del umbral absoluto (thresh * 0.5). Eso
 // asume que el reposo de la señal está en 0 mV, y no lo está: en angie_Medición01 el reposo de la
 // envolvente está en ~650 mV. Con thresh = 1200, el viejo cálculo daba threshClose = 600, o sea
@@ -141,7 +188,12 @@ float reposoCalib; // Nivel medio de la envolvente en reposo, medido en la calib
 // es lo que hace la histéresis independiente de dónde esté parada la línea de base. Verificado
 // sobre los datos: con este cambio el conteo de contracciones se mantiene en 8-9 para cualquier
 // umbral entre 1000 y 2000 mV, en vez de depender de dónde caiga.
-const float closeThreshFraction = 0.5;     // threshClose = reposoCalib + (thresh - reposoCalib) * closeThreshFraction
+// CAMBIO 16/09/2026: el umbral de cierre pasa a calcularse como fracción de la AMPLITUD de
+// referencia, igual que el de apertura, en vez de como fracción del umbral de apertura. El
+// resultado numérico es casi el mismo (la mitad de camino entre reposo y apertura), pero ahora
+// los dos umbrales cuelgan de la misma escala, así que mover fraccionUmbralApertura no arrastra
+// la histéresis a un lugar imprevisto.
+const float fraccionUmbralCierre = 0.15f;  // threshClose = reposoCalib + fraccionUmbralCierre * amplitudCalib
 const unsigned long minBelowCloseMs = 100; // tiempo mínimo (ms) por debajo de threshClose para confirmar el cierre
 bool belowClose = false;           // true = la señal está actualmente por debajo de threshClose, esperando confirmar
 unsigned long belowCloseStart = 0; // instante (millis()) en que la señal cruzó por debajo de threshClose
