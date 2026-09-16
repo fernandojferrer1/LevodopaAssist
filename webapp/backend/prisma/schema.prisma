@@ -83,6 +83,13 @@ model MeasurementContraction {
   amplitude     Float
   durationMs    Float
 
+  // true = la ventana de medición cortó esta contracción antes de que terminara, así que
+  // su amplitude y su durationMs no son medidas reales de la contracción. Queda guardada
+  // (ocurrió, y cuenta para el total y la frecuencia) pero fuera de las métricas de forma.
+  // Ver contractionDetection.ts. Las guardadas antes del 16/09/2026 tienen false por
+  // defecto aunque alguna lo fuera: no hay forma de saberlo retroactivamente sin recalcular.
+  truncated     Boolean     @default(false)
+
   @@index([measurementId, sequenceIndex])
 }
 

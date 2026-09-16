@@ -102,6 +102,29 @@ export interface DetectedContraction {
   durationMs: number;
   /** Instante de inicio, en ms desde el comienzo de la medición. */
   startMs: number;
+  /**
+   * true = la ventana de medición cortó esta contracción antes de que terminara
+   * (o ya estaba en curso cuando arrancó la grabación).
+   *
+   * Su `durationMs` NO es cuánto duró la contracción, es cuánto faltaba para que
+   * terminara la grabación, y su `amplitude` puede no haber llegado al pico. Por
+   * eso queda fuera de todas las estadísticas de amplitud y duración, aunque se
+   * sigue contando: la contracción ocurrió, así que cuenta para el total y para
+   * las contracciones por minuto.
+   *
+   * MEDIDO sobre las mediciones #7 y #8 del 16/09/2026: en las dos la última
+   * contracción termina exactamente en el milisegundo 10000. Con contracciones
+   * cada ~650 ms en una ventana de 10 s, la ventana corta una contracción por la
+   * mitad en alrededor del 60% de las mediciones.
+   *
+   * El daño estaba en el decremento, que es el marcador de bradicinesia: una
+   * contracción truncada tiene un pico artificialmente bajo y cae en el último
+   * tercio, así que arrastra ese promedio hacia abajo y fabrica un decremento que
+   * no existe. En #8 el decremento de amplitud pasaba de +1,5% (real) a -2,3%
+   * (con la truncada), o sea que cambiaba de signo. El de duración se movía de
+   * 22,3% a 5,0%.
+   */
+  truncated: boolean;
 }
 
 export interface DetectionResult {
@@ -201,13 +224,16 @@ export function detectContractions(
   let bajoCierre = 0;
   let idxBajada = 0;
 
-  const cerrar = (idxFin: number) => {
+  const cerrar = (idxFin: number, truncated = false) => {
     const durationMsContraccion = (idxFin - idxInicio + 1) * sampleMs;
-    if (durationMsContraccion >= DURACION_MINIMA_MS) {
+    // Una contracción truncada no tiene que cumplir la duración mínima: lo poco que
+    // se alcanzó a grabar de ella no dice nada sobre cuánto duró en realidad.
+    if (truncated || durationMsContraccion >= DURACION_MINIMA_MS) {
       contractions.push({
         amplitude: pico,
         durationMs: durationMsContraccion,
         startMs: idxInicio * sampleMs,
+        truncated,
       });
     }
     dentro = false;
@@ -242,10 +268,18 @@ export function detectContractions(
     }
   }
 
-  // La medición terminó con una contracción todavía abierta: se cierra en la
-  // última muestra en vez de descartarla.
+  // La medición terminó con una contracción todavía abierta: se cierra en la última
+  // muestra, marcada como truncada para que no ensucie las estadísticas.
   if (dentro) {
-    cerrar(n - 1);
+    cerrar(n - 1, true);
+  }
+
+  // La grabación arrancó con la señal ya por encima del umbral: esa contracción
+  // empezó antes de que existiera el registro, así que tampoco se puede medir.
+  // En la práctica casi no pasa (la medición arranca con el músculo en reposo,
+  // después de la calibración), pero si pasa el sesgo va en el mismo sentido.
+  if (contractions.length > 0 && rawSamples[0] > threshold) {
+    contractions[0].truncated = true;
   }
 
   return {

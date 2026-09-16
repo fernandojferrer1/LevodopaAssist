@@ -8,6 +8,12 @@
 export interface ContractionInput {
   amplitude: number;
   durationMs: number;
+  /**
+   * true = la ventana de medición cortó esta contracción por la mitad. Su amplitud
+   * y su duración no son medidas reales, así que queda fuera de todas las métricas
+   * de abajo. Ver el detalle en contractionDetection.ts.
+   */
+  truncated?: boolean;
 }
 
 export interface DerivedMetrics {
@@ -61,8 +67,16 @@ export function computeDerivedMetrics(
   peakMax: number,
   timerMedicionMs: number
 ): DerivedMetrics {
-  const amplitudes = contractions.map((c) => c.amplitude);
-  const durations = contractions.map((c) => c.durationMs);
+  // Las contracciones truncadas por el final de la ventana se excluyen de TODAS las
+  // métricas de forma y tamaño. No es una limpieza cosmética: su pico artificialmente
+  // bajo cae siempre en el último tercio de la secuencia, que es justo el tercio con
+  // el que se compara el primero para calcular el decremento. Medido sobre la
+  // medición #8, incluirlas daba un decremento de amplitud de -2,3% donde el real es
+  // +1,5%: el signo del marcador de bradicinesia se invertía.
+  const medibles = contractions.filter((c) => !c.truncated);
+
+  const amplitudes = medibles.map((c) => c.amplitude);
+  const durations = medibles.map((c) => c.durationMs);
 
   const amplitudeDecrementPct = decrementPct(amplitudes);
   const durationDecrementPct = decrementPct(durations);

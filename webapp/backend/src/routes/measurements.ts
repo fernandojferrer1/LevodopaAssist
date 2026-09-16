@@ -17,11 +17,18 @@ function resumirDeteccion(
   threshold: number,
   timerMedicionMs: number
 ) {
-  const amplitudes = contractions.map((c) => c.amplitude);
-  const duraciones = contractions.map((c) => c.durationMs);
+  // Amplitud y duración salen solo de las contracciones que la ventana dejó medir
+  // enteras. El conteo y la frecuencia, en cambio, salen de TODAS: una contracción
+  // cortada por el final de la ventana igual ocurrió, así que cuenta para el total
+  // y para las contracciones por minuto.
+  const medibles = contractions.filter((c) => !c.truncated);
+  const amplitudes = medibles.map((c) => c.amplitude);
+  const duraciones = medibles.map((c) => c.durationMs);
   const prom = (a: number[]) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0);
 
-  // Tiempo entre el fin de una contracción y el inicio de la siguiente.
+  // Tiempo entre el fin de una contracción y el inicio de la siguiente. Acá sí entran
+  // todas: el hueco que precede a una contracción truncada es real, porque lo que la
+  // ventana cortó es el final de esa contracción, no su comienzo.
   const huecos: number[] = [];
   for (let i = 1; i < contractions.length; i++) {
     const finAnterior = contractions[i - 1].startMs + contractions[i - 1].durationMs;
@@ -194,10 +201,11 @@ measurementsForPatientRouter.post("/", async (req, res) => {
       rawSamplesJson: rawSamples ? JSON.stringify(rawSamples) : null,
       contractions: {
         create: contraccionesFinales.map(
-          (c: { amplitude: number; durationMs: number }, index: number) => ({
+          (c: { amplitude: number; durationMs: number; truncated?: boolean }, index: number) => ({
             sequenceIndex: index,
             amplitude: c.amplitude,
             durationMs: c.durationMs,
+            truncated: c.truncated ?? false,
           })
         ),
       },
