@@ -1,1 +1,35 @@
+# --- Datos privados: quedan SOLO en la carpeta local, nunca en GitHub ---
+# El repo es publico. Documentos/ guarda datos de pacientes (mediciones,
+# fotos, Excel) y documentos de negocio (pitch, dataroom, postulaciones).
+# Ver README.md, seccion "Que NO esta en GitHub".
+/Documentos/
+*.db
+*.db-journal
+.env
+.env.*
+!.env.example
+
+# Notas personales
 /LEEME - PASOS PARA OCTAVIO.txt
+
+# Configuracion local de Claude Code (permisos de esta PC)
+.claude/settings.local.json
+
+# Dependencias (se reinstalan con npm install)
+node_modules/
+
+# Builds
+dist/
+dist-ssr/
+build/
+.vercel/
+
+# Snapshots en zip del propio proyecto: pesados y redundantes con git.
+# GitHub rechaza archivos de mas de 100 MB.
+LevodopaAssist*.zip
+
+# Sistema
+Thumbs.db
+desktop.ini
+.DS_Store
+*.log
