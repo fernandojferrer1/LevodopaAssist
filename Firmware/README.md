@@ -33,6 +33,7 @@ motivo `senal_sin_envolvente`) en vez de producir numeros que parecen validos.
 | `EMG_v3D/` | **El que esta en la placa.** Muestrea a 1 kHz, filtro peine en 50 Hz y doble EWMA a 4 Hz, reporta la envolvente a 71,4 Hz. Umbral anclado a la amplitud de la contraccion de referencia (ver abajo). |
 | `EMG_v3D_backup_2026-09-07_pre-envolvente/EMG_v3D/` | Rollback. Muestrea y reporta la senal cruda a 71,4 Hz (`delay(4)` + `delay(10)`). Es lo que hubo hasta el 16/09/2026. |
 | `EMG_v3D_backup_2026-09-07_calibracion-minmax/` | Intermedia. Umbral calculado como fraccion del rango min/max del reposo, antes de pasar a media + k*desvio. |
+| `EMG_v3D_backup_2026-08-20_un-solo-archivo/EMG_v3D/` | Version original en un solo `.ino` (agosto 2026), antes de separarla en bloques. Usa Bluetooth y las librerias `Ewma`. Solo como referencia historica. |
 | `Test_Velocidad_ADC/` | Mide cuantas lecturas por segundo consigue `analogReadMilliVolts()` en esta placa. Correr antes de fijar `FS_HZ` en `Filtros.h`. |
 | `Test_Senal_GPIO35/` | Lectura cruda del GPIO35 para verificar la etapa analogica con osciloscopio. |
 
