@@ -1,0 +1,17 @@
+# Texto: git normaliza los finales de linea
+* text=auto
+
+# Binarios: nunca convertir finales de linea (si no, se corrompen)
+*.pdf   binary
+*.zip   binary
+*.stl   binary
+*.step  binary
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.ico   binary
+*.docx  binary
+*.pptx  binary
+*.xlsx  binary
+*.xlsm  binary
+*.mp4   binary
