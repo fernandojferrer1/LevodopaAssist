@@ -5,9 +5,14 @@ código: `carcasa.py` define la geometría con variables nombradas y exporta los
 STL/STEP. Para corregir un calce después de una impresión de prueba se cambia
 un número y se vuelve a correr — no hace falta abrir ningún CAD.
 
-**Revisión 3 — sobre el Gerber `Gerber_LevodopaAssist_PCB_LevodopaAssist_2026-09-07.zip`.**
+**Revisión 4 (2026-09-30) — sobre la placa medida a mano: 142 × 67 mm, agujeros
+a 6 mm de cada canto, LED a 20 mm de alto.** El diseño es el de la revisión 3;
+solo cambian las cotas.
 
-**Caja exterior: 176,8 × 65,6 × 41,2 mm.**
+**Caja exterior: 187,2 × 76,2 × 35,2 mm.**
+
+> **Pendiente antes de imprimir:** falta confirmar cuánto queda el USB hacia
+> adentro del canto de la placa. Ver «Lo que falta confirmar».
 
 ```bash
 cd Hardware/Carcasa && python carcasa.py && python verificar.py && python render.py
@@ -75,39 +80,44 @@ preferís la tapa lisa.
 
 ## De dónde salen las cotas
 
-Las medidas **no están estimadas**: salen de los Gerber.
-Conversión de coordenadas: local = Gerber − (9,144 ; −7,493).
+El contorno y los agujeros están **medidos a mano sobre la placa**:
 
-- Contorno (`BoardOutlineLayer`): **131,572 × 56,388 mm**.
-- Agujeros de montaje (`Drill_NPTH_Through.DRL`, Ø3,032):
-  **(2,667 ; 53,721) · (2,794 ; 2,667) · (129,286 ; 2,794) · (129,413 ; 53,721)**
+- Contorno: **142 × 67 mm**.
+- Agujeros de montaje: centro a **6 mm de cada canto** →
+  **(6 ; 61) · (6 ; 6) · (136 ; 6) · (136 ; 61)**
+- Lo más alto: el LED, **20 mm** sobre la placa.
 
-| Elemento | Posición (local al PCB) | Abertura |
+El USB, el LED y el pulsador también están medidos sobre la placa, desde la
+esquina inferior izquierda (jack a la izquierda, USB abajo). No se usan las
+cotas del Gerber: la placa real no es el Gerber corrido, cada componente da
+un corrimiento distinto.
+
+| Elemento | Posición medida | Abertura |
 |---|---|---|
-| CN2, jack de electrodos | eje en Y 9,652 (pegs en X 3,521 y 10,521) | Salida de cable Ø10, pared izquierda |
-| U3, pulsador | X 95,504 · Y 50,419 | Hueco 8 × 4 en la pared +Y |
-| LED2 RGB Ø5,8 | X 85,090 · Y 51,943 | Ventana Ø7 en la tapa |
-| U4, USB del NodeMCU | centro X 113,920, extremo −Y | Abertura 16 × 13, pared inferior |
-| SW1 | terminales en X 9,017 | **sin abertura** |
+| USB del NodeMCU | centro en X 118, a 10 mm de alto sobre la placa | Abertura 16 × 14, pared inferior |
+| LED RGB Ø5,8 | X 89,5 · Y 48 (corregido tras la impresión de prueba; antes X 83 · Y 51) | Ventana Ø7 en la tapa |
+| Pulsador lateral | centro en X 101,5 | Hueco 8 × 4 en la pared +Y |
+| Jack de electrodos | **no medido**: se asume al ras del canto izquierdo, eje en Y 15 | Salida de cable Ø10, pared izquierda |
+| SW1 | — | **sin abertura** |
 
 ### Por qué los pilotes son Ø6,4
 
-Es el máximo que entra. Con Ø7,0 el pilote de la esquina inferior derecha
-toca el pin de esquina del módulo ESP32, que está a 3,32 mm del centro del
-agujero de montaje. Con Ø6,4 los cuatro quedan libres de patas soldadas.
+Viene de la placa anterior, donde era el máximo que entraba sin tocar el pin
+de esquina del módulo ESP32. Con los agujeros a 6 mm del canto sobra lugar,
+pero se mantiene.
 
 ---
 
-## Alturas: está sobredimensionada a propósito
+## Alturas
 
-El componente más alto es **C5** (1000 µF, cuerpo Ø8), que ronda los 16 mm.
-El modelo reserva **26 mm libres sobre la placa** — unos 10 mm de más — porque
-se imprime en un servicio externo y conviene que sobre altura antes que
-quedarse corto.
+Lo más alto es el **LED**, que sobresale 20 mm de la placa (medido). El modelo
+reserva **20 mm libres sobre la placa más 2 mm de aire** (`HEADROOM`), así la
+punta del LED queda 2 mm por debajo de la cara interna de la tapa, justo bajo
+su ventana. Si querés más margen, subí `HEADROOM`.
 
 | Variable | Valor | Qué es |
 |---|---|---|
-| `COMP_TOP` | 26,0 | Altura libre sobre la cara superior del PCB |
+| `COMP_TOP` | 20,0 | Altura libre sobre la cara superior del PCB |
 | `LEAD_BOT` | 5,5 | Espacio bajo la placa para las patas soldadas |
 | `GAP_L` | 30,0 | Hueco izquierdo, para la ficha acodada (que ocupa 20) |
 | `GAP_R` | 10,0 | Hueco derecho, aloja las torres de la tapa |
@@ -130,9 +140,8 @@ Si preferís otro sistema para la placa, es cambiar un número en `carcasa.py`:
 `STAND_PILOT = 3.2` para tornillo pasante con tuerca, o `STAND_PILOT = 4.0`
 con `STAND_DEEP = 6.0` para inserto térmico M3.
 
-**Ojo con el tornillo de la esquina (129,3 ; 2,8):** una cabeza M3 estándar de
-Ø5,5 se pisa 0,26 mm con el borde del módulo ESP32. Usá cabeza chica (Ø ≤ 5,0)
-o avellanada en esa esquina. `verificar.py` lo reporta.
+El tornillo de la esquina (136 ; 6) es el más cercano al módulo ESP32: una
+cabeza M3 estándar de Ø5,5 queda a 2,4 mm del borde del módulo. `verificar.py` lo reporta.
 
 ---
 
@@ -140,8 +149,8 @@ o avellanada en esa esquina. `verificar.py` lo reporta.
 
 | Pieza | Cantidad | Volumen sólido |
 |---|---|---|
-| `carcasa_base.stl` | 1 | 76,2 cm³ |
-| `carcasa_tapa.stl` | 1 | 31,4 cm³ |
+| `carcasa_base.stl` | 1 | 78,0 cm³ |
+| `carcasa_tapa.stl` | 1 | 37,4 cm³ |
 
 El volumen es el del sólido macizo; con 25 % de relleno el material real ronda
 la mitad.
@@ -164,7 +173,7 @@ la mitad.
 1. Pasá los extremos del cable de electrodos **desde adentro hacia afuera**
    por el agujero Ø10 de la pared izquierda. El agujero pasa los electrodos de
    a uno, no la ficha: la ficha queda adentro.
-2. Enchufá la ficha acodada en el jack CN2. Tiene 30 mm de hueco para acomodarse.
+2. Enchufá la ficha acodada en el jack CN2. Tiene al menos 30 mm de hueco para acomodarse.
 3. Apoyá el PCB sobre los 4 pilotes y atornillalo con los 4 tornillos cortos.
 4. Verificá que el conector USB quede centrado en la abertura de la pared
    inferior y que el pulsador lateral coincida con el hueco de la pared +Y.
@@ -174,11 +183,21 @@ la mitad.
 
 ## Lo que falta confirmar
 
-**La posición del hueco del pulsador.** Es lo único del diseño que no sale de
-un archivo. En el Gerber, U3 figura como un pulsador de 2 pads en
-(95,504 ; 50,419), pero el switch que se montó es lateral y va en el canto, así
-que el hueco se ubicó en la **pared +Y, centrado en X = 95,504**, midiendo
-8 × 4 mm (leído como 0,8 × 0,4 cm).
+**Cuánto queda el USB hacia adentro del canto.** Mirando la placa desde
+arriba: ¿la boca del conector USB llega justo hasta el borde de la placa,
+sobresale, o queda metida hacia adentro? Y cuántos mm. De la cara exterior de
+la caja al borde de la placa hay 4,6 mm; si además el conector queda metido
+más de ~4 mm, el enchufe del cable tiene que entrar por la abertura
+(16 × 14 mm) para alcanzarlo, y uno grueso puede no pasar.
+
+**El jack de electrodos.** No está medido. No es crítico: la ficha queda
+adentro de la caja y por la pared solo sale el cable. Se asumió la boca del
+jack al ras del canto izquierdo, que es el peor caso, y aun así la ficha de
+20 mm entra en los 30 mm de hueco.
+
+**El canto del pulsador.** El hueco está en la **pared +Y** (la opuesta al
+USB), centrado en X = 101,5, midiendo 8 × 4 mm, y supone que el switch lateral
+asoma por ese canto de la placa.
 
 Si el switch quedó en otro X, o sobre otro canto, se cambia `BTN_X` (y el bloque
 que corta la pared) en `carcasa.py` y se regenera. La profundidad del hueco,

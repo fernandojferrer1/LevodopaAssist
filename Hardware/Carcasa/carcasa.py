@@ -1,7 +1,8 @@
 # ============================================================================
 # carcasa.py - Carcasa 3D para el PCB de LevodopaAssist
 # ============================================================================
-# Revision 2026-09-07, sobre el Gerber
+# Revision 2026-09-30, sobre la placa medida a mano (142 x 67 mm). El circuito
+# sigue siendo el del Gerber
 # Gerber_LevodopaAssist_PCB_LevodopaAssist_2026-09-07.zip
 #
 # Modelo parametrico. Toda la geometria sale de las variables de abajo: para
@@ -12,7 +13,19 @@
 #
 # Sistema de coordenadas: origen en la esquina inferior izquierda del PCB, con
 # Z=0 en la CARA INFERIOR del PCB. El PCB ocupa X 0..PCB_W, Y 0..PCB_H,
-# Z 0..PCB_T. Para pasar del Gerber a estas coordenadas: X-9,144 / Y+7,493.
+# Z 0..PCB_T. Todas las cotas se miden desde esa esquina, con el jack a la
+# izquierda y el USB abajo.
+#
+# QUE CAMBIO RESPECTO DE LA REVISION 2026-09-07
+#   - La placa real mide 142 x 67 mm, no los 131,6 x 56,4 del Gerber.
+#   - Los agujeros de montaje estan a 6 mm de cada canto.
+#   - Lo mas alto es el LED, a 20 mm: la altura libre baja de 26 a 20.
+#   - USB, LED y pulsador van donde se midieron sobre la placa, no donde los
+#     pone el Gerber: la placa real no es el Gerber corrido, los tres
+#     corrimientos dan distinto.
+#   - El USB esta a 10 mm de alto sobre la placa: su abertura sube.
+#   - El diseño no cambia. El panel de la tapa crece hacia abajo para seguir
+#     al LED, y la marca queda alineada con el.
 #
 # QUE CAMBIO RESPECTO DE LA REVISION 2026-08-04
 #   - El PCB nuevo trae 4 agujeros de montaje (no habia ninguno), asi que la
@@ -30,19 +43,21 @@
 import os
 import cadquery as cq
 
-# --- PCB (medido sobre el Gerber, no estimado) -----------------------------
-PCB_W, PCB_H = 131.572, 56.388   # contorno del BoardOutlineLayer
+# --- PCB (medido a mano sobre la placa real) -------------------------------
+PCB_W, PCB_H = 142.0, 67.0       # largo x ancho
 PCB_T        = 1.6               # espesor estandar de fabricacion
 
-# Agujeros de montaje del PCB (NPTH D3,032). Sobre estos van los pilotes.
-MOUNT = [(2.667, 53.721), (2.794, 2.667), (129.286, 2.794), (129.413, 53.721)]
+# Agujeros de montaje del PCB: el centro esta a 6 mm de cada canto. Sobre
+# estos van los pilotes.
+MOUNT_IN = 6.0
+MOUNT = [(MOUNT_IN, PCB_H - MOUNT_IN), (MOUNT_IN, MOUNT_IN),
+         (PCB_W - MOUNT_IN, MOUNT_IN), (PCB_W - MOUNT_IN, PCB_H - MOUNT_IN)]
 
-# --- Alturas: SOBREDIMENSIONADAS a proposito -------------------------------
-# El componente mas alto es C5 (1000 uF, cuerpo D8), que ronda los 16 mm. Se
-# reserva 1 cm extra por pedido explicito: preferimos que sobre altura y no
-# quedarnos cortos, porque se imprime afuera y cada iteracion cuesta plata y
-# dias.
-COMP_TOP  = 26.0   # altura libre sobre la cara superior del PCB
+# --- Alturas ---------------------------------------------------------------
+# Lo mas alto es el LED, que sobresale 20 mm de la placa (medido). Con
+# HEADROOM queda 2 mm por debajo de la cara interna de la tapa, justo bajo su
+# ventana.
+COMP_TOP  = 20.0   # altura libre sobre la cara superior del PCB
 LEAD_BOT  = 5.5    # cuanto sobresalen las patas soldadas por debajo
 HEADROOM  = 2.0    # aire entre lo mas alto y la cara interna de la tapa
 
@@ -78,21 +93,22 @@ R_IN       = R_OUT - WALL      # 7,4 -> pared constante en las esquinas
 CH_BOT     = 2.0               # < FLOOR, asi no llega al piso interior
 CH_PART    = 1.0
 CH_TOP     = 1.4
-PANEL_X0, PANEL_X1 = -18.0, 130.0
-PANEL_Y0, PANEL_Y1 = 36.0, 56.8
+PANEL_X0, PANEL_X1 = -18.0, PCB_W - 1.6
+PANEL_Y1   = PCB_H + 0.4
+PANEL_Y0   = 35.1                # fijo: no se mueve con la correccion del LED
 PANEL_R    = 8.0
 PANEL_DEEP = 1.0
 BAHIA_DEEP = 1.2
 BAHIA_R    = 3.0
 CBORE_D, CBORE_DEEP = 6.2, 1.6   # tornillos de tapa al ras
 MARCA      = "LevodopaAssist"
-MARCA_XY   = (20.0, 46.0)        # dentro del panel, a la izquierda del LED
+MARCA_XY   = (20.0, 51.0)        # linea original del LED, antes de corregirlo
 MARCA_H    = 8.0
 MARCA_DEEP = 0.6
 
 # --- Pilotes que sostienen el PCB ------------------------------------------
-# D6,4 es el maximo que entra: con D7,0 el pilote de la esquina inferior
-# derecha toca el pin de esquina del modulo ESP32, que esta a 3,32 mm.
+# D6,4 viene de la placa anterior, donde era el maximo que entraba. Con los
+# agujeros a 6 mm del canto sobra lugar, pero se mantiene.
 STAND_D     = 6.4
 STAND_H     = LEAD_BOT + 0.5   # altura del pilote = luz para las patas
 STAND_PILOT = 2.6              # agujero piloto para tornillo M3 autorroscante
@@ -101,29 +117,37 @@ STAND_DEEP  = 7.0              # profundidad del piloto (el pedido era >= 5 mm)
 # Si preferis inserto termico M3, poner STAND_PILOT = 4.0 y STAND_DEEP = 6.0.
 
 # --- Aberturas (coordenadas locales al PCB) --------------------------------
-# Jack de electrodos CN2: eje en Y = 9,652 (pegs NPTH en X 3,521 y 10,521).
-# La ficha acodada vive DENTRO de la caja; solo sale el cable.
-JACK_Y     = 9.652
+# USB, LED y pulsador estan medidos a mano sobre la placa real.
+# Jack de electrodos CN2: NO medido. Se asume la boca al ras del canto
+# izquierdo, que es el peor caso para la ficha; la altura en Y no es critica,
+# porque la ficha vive DENTRO de la caja y solo sale el cable, que es flexible.
+JACK_X     = 0.0                     # boca del jack: de aca sale la ficha
+JACK_Y     = 15.0
 JACK_LEN   = 20.0                    # cuanto ocupa la ficha hacia -X
 JACK_W     = 16.0                    # ancho estimado del cuerpo de la ficha
 JACK_TALL  = 16.0                    # alto estimado del cuerpo de la ficha
-CABLE_Y    = 16.0                    # salida del cable, pared izquierda
+CABLE_Y    = JACK_Y + 6.0                  # salida del cable, pared izquierda
 CABLE_Z    = PCB_T + 8.0
 CABLE_D    = 10.0                    # pasa el extremo de los electrodos
 
-USB_X, USB_W   = 113.920, 16.0       # USB del NodeMCU, pared inferior (-Y)
-USB_Z0, USB_Z1 = 1.1, 14.0
+USB_X, USB_W   = 118.0, 16.0         # USB del NodeMCU, pared inferior (-Y)
+# El conector esta a 10 mm de alto sobre la placa. La abertura cubre tanto si
+# esos 10 mm son al centro como al borde superior del conector.
+USB_Z0, USB_Z1 = 4.0, 18.0
 
 # Pulsador lateral montado en el canto +Y. En el Gerber U3 figura como pulsador
 # de 2 pads en (95,504 ; 50,419), pero al fabricar se uso un switch lateral, y
 # el hueco va en la pared. Medida pedida: 0,8 x 0,4 cm = 8 x 4 mm.
-BTN_X      = 95.504
+BTN_X      = 101.5
 BTN_W      = 8.0
 BTN_H      = 4.0
 BTN_CLR    = 0.6                     # holgura de impresion
 BTN_Z0     = PCB_T - 0.5             # arranca al ras de la cara de la placa
 
-LED_X, LED_Y = 85.090, 51.943        # LED RGB D5,8 -> ventana en la tapa
+# Corregido tras la impresion de prueba (2026-10-02): la ventana quedaba
+# descentrada. Se corre 6,5 mm a la derecha (+X) y 3 mm hacia abajo (-Y)
+# respecto de la medida original (83 ; 51).
+LED_X, LED_Y = 83.0 + 6.5, 51.0 - 3.0   # LED RGB D5,8 -> ventana en la tapa
 LED_D        = 7.0
 
 # --- Torres de tornillo de la tapa -----------------------------------------
@@ -142,7 +166,7 @@ OY0, OY1 = IY0 - WALL, IY1 + WALL
 OZ0      = IZ0 - FLOOR
 
 # Las torres van en los huecos de X, fuera de la huella del PCB. Las de la
-# izquierda quedan detras de la ficha del jack (que llega hasta X = -20).
+# izquierda quedan detras de la ficha del jack (que llega hasta JACK_X - 20).
 BOSS = [(IX0 + 4.5, 2.5), (IX0 + 4.5, PCB_H - 2.5),
         (PCB_W + 4.9, 2.5), (PCB_W + 4.9, PCB_H - 2.5)]
 
@@ -164,7 +188,7 @@ def rblk(x0, x1, y0, y1, z0, z1, r):
 
 def jack_keepout():
     """Volumen que ocupa la ficha acodada enchufada. Nada puede meterse aca."""
-    return blk(-JACK_LEN, 0.0,
+    return blk(JACK_X - JACK_LEN, JACK_X,
                JACK_Y - JACK_W / 2, JACK_Y + JACK_W / 2,
                PCB_T, PCB_T + JACK_TALL)
 
@@ -286,4 +310,6 @@ if __name__ == "__main__":
     print("Libre sobre el PCB       : %.1f mm" % COMP_TOP)
     print("Libre bajo el PCB        : %.1f mm" % STAND_H)
     print("Hueco para la ficha      : %.1f mm (la ficha ocupa %.1f)"
-          % (GAP_L, JACK_LEN))
+          % (GAP_L + JACK_X, JACK_LEN))
+    print("USB: del canto de la placa a la cara exterior : %.1f mm"
+          % (GAP_Y + WALL))

@@ -133,7 +133,7 @@ if __name__ == "__main__":
     tapa = leer_stl(os.path.join(HERE, "carcasa_tapa.stl"))
     pcb = caja(0, C.PCB_W, 0, C.PCB_H, 0, C.PCB_T)
     # volumen que ocupa la ficha acodada, para ver el espacio reservado
-    ficha = caja(-C.JACK_LEN, 0, C.JACK_Y - C.JACK_W / 2, C.JACK_Y + C.JACK_W / 2,
+    ficha = caja(C.JACK_X - C.JACK_LEN, C.JACK_X, C.JACK_Y - C.JACK_W / 2, C.JACK_Y + C.JACK_W / 2,
                  C.PCB_T, C.PCB_T + C.JACK_TALL)
     print(f"base {len(base)} tri / tapa {len(tapa)} tri")
 

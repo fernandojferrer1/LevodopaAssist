@@ -41,8 +41,10 @@ pcb = C.blk(0, C.PCB_W, 0, C.PCB_H, 0, C.PCB_T)
 # hasta el techo. Se descuentan los pilotes, que si tocan la placa.
 zona = C.blk(1.0, C.PCB_W - 1.0, 1.0, C.PCB_H - 1.0, C.PCB_T, C.PCB_T + C.COMP_TOP)
 
-# Modulo ESP32: filas de pines en X 102,489 y 125,349, Y 4,699..50,419.
-esp = C.blk(101.1, 126.8, 3.3, 51.9, C.PCB_T, C.PCB_T + 12.0)
+# Modulo ESP32 (25,7 mm de ancho), centrado en su USB. Va sobre tiras de pines:
+# el USB esta a 10 mm de la placa, asi que se reserva hasta 16.
+ESP_X1 = C.USB_X + 12.85             # borde derecho del modulo
+esp = C.blk(C.USB_X - 12.85, ESP_X1, 0.0, 49.0, C.PCB_T, C.PCB_T + 16.0)
 
 ficha = C.jack_keepout()
 
@@ -64,14 +66,16 @@ print("HOLGURAS")
 print("  libre sobre el PCB                 : %5.1f mm" % C.COMP_TOP)
 print("  libre bajo el PCB (patas)          : %5.1f mm" % C.STAND_H)
 print("  hueco para la ficha del jack       : %5.1f mm  (ocupa %.1f)"
-      % (C.GAP_L, C.JACK_LEN))
+      % (C.GAP_L + C.JACK_X, C.JACK_LEN))
 print("  material bajo el piloto del pilote : %5.1f mm"
       % (C.STAND_H + C.FLOOR - C.STAND_DEEP))
 print("  profundidad del hueco del pulsador : %5.1f mm  (del canto del PCB "
       "a la cara exterior)" % (C.GAP_Y + C.WALL))
 
-# El tornillo de la esquina inferior derecha queda muy cerca del modulo ESP32.
-ESP_X1 = 126.8                       # borde derecho del modulo
+print("  punta del LED a la cara interna de la tapa : %5.1f mm"
+      % C.HEADROOM)
+
+# El tornillo de la esquina inferior derecha es el mas cercano al modulo ESP32.
 d = (C.MOUNT[2][0] - 5.5 / 2) - ESP_X1
 print("  cabeza M3 D5,5 en (%.1f, %.1f) vs borde del ESP32 : %+.2f mm"
       % (C.MOUNT[2][0], C.MOUNT[2][1], d))
