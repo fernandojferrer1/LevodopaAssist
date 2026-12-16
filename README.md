@@ -13,7 +13,7 @@ Carpeta local: `C:\Users\Fer Ferrer\LevodopaAssist`
 | Carpeta | Qué hay |
 |---|---|
 | [`Firmware/`](Firmware/README.md) | Sketches de Arduino para la ESP32. **`Firmware/EMG_v3D/` es el que está en la placa.** El README de la carpeta explica cada versión y el protocolo. |
-| `Hardware/` | Esquemático, BOM, Gerbers de la PCB y PDFs de la primera fabricación. |
+| `Hardware/` | Esquemático, BOM, Gerbers de la PCB y PDFs de la primera fabricación. El Gerber vigente es el de la PCB 2: `Gerber_LevodopaAssist_PCB_LevodopaAssist_2_2026-12-16.zip`. |
 | [`Hardware/Carcasa/`](Hardware/Carcasa/README.md) | Carcasa 3D de la placa 1, generada por código (CadQuery). |
 | [`Hardware/Carcasa2/`](Hardware/Carcasa2/README.md) | Carcasa 3D de la PCB 2. |
 | [`LevodopaAssist-WebApp/`](LevodopaAssist-WebApp/README.md) | App web (React + Express) en Vercel, datos en Supabase. **No mover ni renombrar**: Vercel la usa como "Root Directory". |

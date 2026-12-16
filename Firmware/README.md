@@ -26,6 +26,11 @@ Una integra senal cruda rectificada con ruido de red y la otra una envolvente
 filtrada. El backend las rechaza explicitamente (ver contractionDetection.ts,
 motivo `senal_sin_envolvente`) en vez de producir numeros que parecen validos.
 
+**Pulsador de inicio.** Desde el 16/12/2026 se lee en el **GPIO19**, que es
+donde lo cablea la PCB 2 (Gerber 2026-12-16, conector U3). Las placas
+anteriores lo tenian en el GPIO32: para cargar el firmware en una de esas,
+cambiar `pinBoton` a 32 en `Config.h`.
+
 ## Las carpetas
 
 | Carpeta | Que es |

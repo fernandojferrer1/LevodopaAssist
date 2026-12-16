@@ -1,11 +1,11 @@
 // ============================================================================
-// Boton.ino - Botón físico de inicio (pin 32, con interrupción)
+// Boton.ino - Botón físico de inicio (pinBoton = GPIO19, con interrupción)
 // ============================================================================
 
 unsigned long last_button_time = 0;
 volatile bool startRequested = false; // true = se presionó el pulsador; loop() lo consume y lo vuelve a poner en false.
 
-// Rutina de interrupción del botón físico (pin 32, flanco descendente).
+// Rutina de interrupción del botón físico (pinBoton, flanco descendente).
 // CORRECCIÓN: antes, la primera instrucción era un delay() seguido de ESP.restart()
 // incondicional - CUALQUIER pulsación reiniciaba la ESP32 de inmediato, y como al arrancar
 // el dispositivo calibraba y medía automáticamente, cualquier reset (incluso uno accidental,
@@ -23,8 +23,8 @@ void IRAM_ATTR isr() {
 }
 
 void botonSetup() {
-  pinMode(32, INPUT_PULLUP); // Pin del botón físico, con pull-up interno.
-  attachInterrupt(digitalPinToInterrupt(32), isr, FALLING); // isr() se dispara al presionar el botón.
+  pinMode(pinBoton, INPUT_PULLUP); // Pin del botón físico (GPIO19, ver Config.h), con pull-up interno.
+  attachInterrupt(digitalPinToInterrupt(pinBoton), isr, FALLING); // isr() se dispara al presionar el botón.
 }
 
 // Bloquea hasta que se presiona el botón físico. Antes de bloquear muestra el

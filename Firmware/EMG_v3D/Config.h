@@ -32,6 +32,10 @@ const int ledRojo = 33;
 const int ledVerde = 25;
 const int ledAzul = 26;
 
+// --- Pin del pulsador de inicio (conector U3 de la PCB, el otro terminal va a GND) ---
+// GPIO19 en la PCB 2 (Gerber 2026-12-16). Las placas anteriores lo tenían en GPIO32.
+const int pinBoton = 19;
+
 // Pin analógico donde se lee la señal EMG ya acondicionada por la etapa
 // analógica (AD620 + LM324, con rectificación y suavizado). GPIO35 =
 // ADC1_CH7. Importante: NO usar el alias "A19" en esta placa (NodeMCU-32S):
