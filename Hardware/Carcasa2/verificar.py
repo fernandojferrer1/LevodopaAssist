@@ -1,107 +1,97 @@
 # ============================================================================
-# verificar.py - Chequeo de interferencias del ensamble
+# verificar.py - Chequeo de interferencias de la carcasa con la placa armada
 # ============================================================================
-# Cruza los solidos entre si y contra volumenes "prohibidos" (el PCB, cada
-# componente del modelo 3D de EasyEDA, el NodeMCU sobre sus zocalos y SW1) y
-# mide el volumen de solapamiento. Cualquier valor distinto de ~0 es una pieza
-# que no va a cerrar o que aplasta algo.
+# Cruza cada pieza con los volumenes medidos sobre la foto (placa_real.py), con
+# los componentes del modelo de EasyEDA y con lo que se enchufa. Informa el
+# volumen de choque (tiene que dar 0) y la distancia minima.
 #
-#   python verificar.py
+#   python verificar.py                 todo
+#   python verificar.py base|tapa|cierre   una parte (se pueden correr a la par)
 # ============================================================================
-
-import cadquery as cq
+import sys
 import carcasa as C
+import placa_real as P
 from componentes import COMPONENTES
 
-EPS = 0.5  # mm3: por debajo de esto es ruido numerico de caras coincidentes
+ok_total = True
 
 
-def vol(s):
-    try:
-        return s.val().Volume()
-    except Exception:
-        return 0.0
+def check(nombre, pieza, obst, minimo=0.0):
+    global ok_total
+    a, b = pieza.val(), obst.val()
+    v = a.intersect(b).Volume()
+    d = 0.0 if v > 0.01 else a.distance(b)
+    ok = v < 0.05 and d >= minimo - 1e-6
+    ok_total &= ok
+    print("  [%s] %-46s choque %7.2f mm3   luz %5.2f mm"
+          % ("OK " if ok else "MAL", nombre, v, d), flush=True)
 
 
-def check(nombre, a, b):
-    try:
-        v = vol(a.intersect(b))
-    except Exception:
-        v = 0.0
-    ok = v < EPS
-    print("  [%s]  %-52s %9.1f mm3" % ("OK " if ok else "MAL", nombre, v))
-    return ok
+def pila(xy, cils):
+    s = None
+    for r, z0, z1 in cils:
+        c = C.cyl(*xy, z0, z1, 2 * r)
+        s = c if s is None else s.union(c)
+    return s
 
 
-def caja(c):
-    return C.blk(*c)
+def obstaculos():
+    pcb = C.blk(0, C.PCB_W, 0, C.PCB_H, 0, C.PCB_T)
+    for x, y in C.MOUNT + [C.PERNO]:
+        pcb = pcb.cut(C.cyl(x, y, -1, 3, 3.0))
+    yield "PCB", pcb, 0
+    yield "pulsador, medido a mano", pila(P.BTN_XY, P.BTN_CIL), 0.5
+    yield "pulsador, segun Gerber", pila(P.BTN_XY_GERBER, P.BTN_CIL), 0.5
+    yield "LED, medido a mano", pila(P.LED_XY, [P.LED_CIL]), 0.4
+    yield "LED, segun Gerber", pila(P.LED_XY_GERBER, [P.LED_CIL]), 0.4
+    yield "NodeMCU", C.blk(*P.ESP).union(C.blk(*P.ESP_LATA)), 0.5
+    yield "conector USB-C", C.blk(*P.USB), 0.4
+    yield "SW1 con palanca", C.blk(*P.SW1).union(C.blk(*P.SW1_PAL)), 0.5
+    yield "cable USB-C enchufado", C.blk(*P.CABLE_USB), 0.5
+    ficha = C.cylx(P.FICHA_Y, P.FICHA_Z, *P.FICHA_X, 2 * P.FICHA_R)
+    brazo = (C.cq.Workplane("XZ").circle(P.BRAZO_R).extrude(40)
+             .translate((P.BRAZO_X, P.FICHA_Y, P.FICHA_Z)))
+    yield "ficha acodada de electrodos", ficha.union(brazo), 0.5
+    # el resto del modelo de EasyEDA; los capacitores, a su altura real
+    s = None
+    for n, (x0, x1, y0, y1, z0, z1) in COMPONENTES:
+        if n in ("pulsador", "LED"):
+            continue
+        if "capacitor" in n:
+            x0, x1, y0, y1, z1 = x0 - 1, x1 + 1, y0 - 1, y1 + 1, P.CAP_TOP
+        b = C.blk(x0, x1, y0, y1, min(z0, -3.0), z1)   # patas de 3 mm
+        s = b if s is None else s.add(b)
+    yield "resto de los componentes", C.cq.Workplane(
+        C.cq.Compound.makeCompound(s.vals())), 0.5
 
 
-base = C.build_base()
-tapa = C.build_lid()
+def piezas(que):
+    # la marca grabada no toca nada y hace mucho mas lento el calculo
+    pieza = C.build_base() if que == "base" else C.build_lid(marca=False)
+    print(que.upper())
+    for n, o, m in obstaculos():
+        check(que + " / " + n, pieza, o, m)
+    if que == "base":
+        # la placa baja derecho: lo que sobresale del canto no puede engancharse
+        for n, c in [("boca del jack", (82, 84.06, 5.0, 11.2, 1.6, 40)),
+                     ("conector USB-C", (*P.USB[:5], 40)),
+                     ("pulsador", (-3.5, 2, 86.8, 99.4, 4, 40))]:
+            check("bajar la placa / " + n, pieza, C.blk(*c), 0.4)
 
-# El PCB con sus agujeros: los pilotes y postes apoyan en la cara, el
-# tornillo pasa por el agujero.
-pcb = C.blk(0, C.PCB_W, 0, C.PCB_H, 0, C.PCB_T)
-for x, y in C.MOUNT:
-    pcb = pcb.cut(C.cyl(x, y, -1, C.PCB_T + 1, 3.0))
 
-# Los componentes del modelo 3D, salvo el pulsador: en el modelo es vertical
-# y se monta uno lateral. Se chequea aparte la reserva de su huella.
-otros = [(n, c) for n, c in COMPONENTES if n != "pulsador"]
+def cierre():
+    print("CIERRE")
+    check("base / tapa", C.build_base(), C.build_lid(marca=False))
+    zc = C.TOP - C.CBORE_DEEP
+    print("  tornillo M3x30: punta en Z %.1f, piso exterior en Z %.1f, rosca %.1f mm"
+          % (zc - 30, C.OZ0, 0 - (zc - 30)))
+    sup = C.TOP - C.PANEL_DEEP
+    print("  sobre el panel: capuchon %.1f, borde inferior del capuchon %.1f, LED %.1f mm"
+          % (P.BTN_CIL[-1][2] - sup, P.BTN_CIL[-1][1] - sup, P.LED_CIL[2] - sup))
+    print("  tuerca a la cara interna de la tapa %.1f mm" % (C.IZ1 - P.BTN_CIL[1][2]))
 
-nodemcu = C.blk(C.ESP_X0, C.ESP_X1, C.ESP_Y0, C.ESP_Y1, C.ESP_Z0, C.ESP_TOP)
-for y in C.HDR_ROWS:
-    nodemcu = nodemcu.union(C.blk(C.HDR_X0, C.HDR_X1, y - 1.27, y + 1.27,
-                                  C.PCB_T, C.ESP_Z0))
-# conector USB: 7,5 x 2,8, de la punta del modulo al canto del PCB
-usb = C.blk(C.ESP_X1 - 5.0, C.PCB_W, C.USB_Y - 3.75, C.USB_Y + 3.75,
-            C.USB_ZC - 1.4, C.USB_ZC + 1.4)
-sw1 = C.blk(*C.SW1_BOX, C.PCB_T, C.SW1_TOP)
-btn_cuerpo = C.blk(*C.BTN_BODY)
 
-print()
-print("INTERFERENCIAS (todo debe dar ~0)")
-r = []
-r.append(check("base  vs  tapa  (cierran sin pisarse)", base, tapa))
-for pieza, s in [("base ", base), ("tapa ", tapa)]:
-    r.append(check(pieza + " vs  PCB", s, pcb))
-    r.append(check(pieza + " vs  NodeMCU y zocalos", s, nodemcu))
-    r.append(check(pieza + " vs  conector USB", s, usb))
-    r.append(check(pieza + " vs  SW1", s, sw1))
-    r.append(check(pieza + " vs  huella del pulsador", s, btn_cuerpo))
-    peor, vmax = None, 0.0
-    for n, c in otros:
-        try:
-            v = vol(s.intersect(caja(c)))
-        except Exception:
-            v = 0.0
-        if v > vmax:
-            peor, vmax = (n, c), v
-    ok = vmax < EPS
-    r.append(ok)
-    print("  [%s]  %-52s %9.1f mm3" % ("OK " if ok else "MAL",
-          pieza + " vs  %d componentes del modelo 3D" % len(otros), vmax))
-    if not ok:
-        print("         -> el peor: %s en %s" % peor)
-
-print()
-print("HOLGURAS")
-print("  libre sobre el PCB                       : %5.1f mm" % (C.IZ1 - C.PCB_T))
-print("  libre bajo el PCB                        : %5.1f mm  (patas: %.1f)"
-      % (C.STAND_H, C.LEAD_BOT))
-print("  NodeMCU a la cara interna de la tapa      : %5.1f mm"
-      % (C.IZ1 - C.ESP_TOP))
-print("  capacitores a la cara interna de la tapa  : %5.1f mm"
-      % (C.IZ1 - max(c[5] for n, c in COMPONENTES)))
-print("  pared sobre el hueco del USB              : %5.1f mm"
-      % (C.IZ1 - C.USB_Z1))
-print("  boca del jack a la cara exterior          : %5.1f mm"
-      % (C.OX1 - 84.06))
-print("  canto del PCB a la cara exterior (pulsador): %5.1f mm"
-      % (C.GAP_X0 + C.WALL))
-print("  tornillo M3, largo maximo                 : %5.1f mm  -> usar 30"
-      % C.largo_tornillo())
-
-print()
-print("RESULTADO:", "ensamble limpio" if all(r) else "HAY INTERFERENCIAS")
+if __name__ == "__main__":
+    for q in (sys.argv[1:] or ["base", "tapa", "cierre"]):
+        cierre() if q == "cierre" else piezas(q)
+    print("RESULTADO:", "limpio" if ok_total else "HAY PROBLEMAS", flush=True)

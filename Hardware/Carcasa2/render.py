@@ -127,50 +127,80 @@ VERDE = (0.20, 0.52, 0.32)
 NARAN = (0.85, 0.50, 0.18)
 AZUL  = (0.25, 0.40, 0.70)
 
-if __name__ == "__main__":
+ROJO  = (0.80, 0.15, 0.18)
+BLANC = (0.93, 0.93, 0.95)
+NEGRO = (0.22, 0.22, 0.25)
+
+
+def cilindro(p0, p1, r, n=28):
+    """Malla de un cilindro entre dos puntos."""
+    p0, p1 = np.array(p0, float), np.array(p1, float)
+    e = (p1 - p0) / np.linalg.norm(p1 - p0)
+    u = np.cross(e, [1, 0, 0] if abs(e[0]) < 0.9 else [0, 1, 0])
+    u /= np.linalg.norm(u)
+    w = np.cross(e, u)
+    a = np.linspace(0, 2 * np.pi, n + 1)
+    c = r * (np.cos(a)[:, None] * u + np.sin(a)[:, None] * w)
+    t = []
+    for i in range(n):
+        a0, a1, b0, b1 = p0 + c[i], p0 + c[i + 1], p1 + c[i], p1 + c[i + 1]
+        t += [(a0, a1, b1), (a0, b1, b0), (p0, a1, a0), (p1, b0, b1)]
+    return np.array(t)
+
+
+def placa():
+    """La placa armada, segun placa_real.py y el modelo de EasyEDA."""
     import carcasa as C
+    import placa_real as P
     from componentes import COMPONENTES
+    v = lambda xy, r, z0, z1: cilindro((*xy, z0), (*xy, z1), r)
+    otros = []
+    for n, c in COMPONENTES:
+        if n in ("pulsador", "LED"):
+            continue
+        if "capacitor" in n:
+            otros.append(v(((c[0] + c[1]) / 2, (c[2] + c[3]) / 2), 2.7,
+                           C.PCB_T, C.PCB_T + 12.5))
+        else:
+            otros.append(caja(*c))
+    b = P.BTN_CIL
+    return [
+        (caja(0, C.PCB_W, 0, C.PCB_H, 0, C.PCB_T), VERDE),
+        (np.concatenate(otros), NARAN),
+        (np.concatenate([caja(*P.ESP), caja(*P.SW1), caja(*P.SW1_PAL),
+                         v(P.BTN_XY, *b[0])]), NEGRO),
+        (np.concatenate([caja(*P.ESP_LATA), caja(*P.USB), v(P.BTN_XY, *b[1]),
+                         v(P.BTN_XY, *b[2])]), GRIS),
+        (v(P.BTN_XY, *b[3]), ROJO),
+        (v(P.LED_XY, *P.LED_CIL), BLANC)]
 
-    base = leer_stl(os.path.join(HERE, "carcasa_base.stl"))
-    tapa = leer_stl(os.path.join(HERE, "carcasa_tapa.stl"))
-    pcb = caja(0, C.PCB_W, 0, C.PCB_H, 0, C.PCB_T)
-    # componentes como cajas: los del modelo 3D en naranja, el NodeMCU en azul
-    comp = np.concatenate([caja(*c) for n, c in COMPONENTES])
-    esp = np.concatenate([caja(C.ESP_X0, C.ESP_X1, C.ESP_Y0, C.ESP_Y1, C.ESP_Z0, C.ESP_TOP)]
-                         + [caja(C.HDR_X0, C.HDR_X1, y - 1.27, y + 1.27, C.PCB_T, C.ESP_Z0)
-                            for y in C.HDR_ROWS])
-    print(f"base {len(base)} tri / tapa {len(tapa)} tri")
 
-    fig, axes = plt.subplots(2, 2, figsize=(20, 20), facecolor="white")
-    axes = axes.ravel()
+def cables():
+    import placa_real as P
+    x, y, z = P.BRAZO_X, P.FICHA_Y, P.FICHA_Z
+    return [(np.concatenate([
+        cilindro((P.FICHA_X[0], y, z), (P.FICHA_X[1], y, z), P.FICHA_R),
+        cilindro((x, y, z), (x, y - 26, z), P.BRAZO_R),
+        caja(P.CABLE_USB[0], 105, *P.CABLE_USB[2:])]), BLANC)]
 
-    # cerrada, desde el lado de los conectores
-    dibujar(axes[0], [(base, GRIS), (tapa, GRIS)], -28, 20)
-    axes[0].set_title("Cerrada - pared derecha con el jack y el USB, "
-                      "cada uno en su bahia",
-                      fontsize=14, weight="bold", color="#222", pad=6)
 
-    dibujar(axes[1], [(base, GRIS), (tapa, GRIS)], -150, 22)
-    axes[1].set_title("Cerrada - pared izquierda con el hueco del pulsador",
-                      fontsize=14, weight="bold", color="#222", pad=6)
-
-    dibujar(axes[2], [(base, GRIS)], -122, 40)
-    axes[2].set_title("Base - 3 pilotes roscados y un apoyo para el PCB",
-                      fontsize=14, weight="bold", color="#222", pad=6)
-
-    # despiece: la tapa dada vuelta muestra postes, chimenea y guia
-    dz = 30.0
-    dibujar(axes[3], [
-        (base, GRIS),
-        (pcb + np.array([0, 0, dz]), VERDE),
-        (comp + np.array([0, 0, dz]), NARAN),
-        (esp + np.array([0, 0, dz]), AZUL),
-    ], -122, 30)
-    axes[3].set_title("Placa armada sobre la base - componentes del modelo 3D "
-                      "(naranja) y NodeMCU (azul)",
-                      fontsize=14, weight="bold", color="#222", pad=6)
-
+if __name__ == "__main__":
+    base = [(leer_stl(os.path.join(HERE, "carcasa_base.stl")), GRIS)]
+    tapa = [(leer_stl(os.path.join(HERE, "carcasa_tapa.stl")), GRIS)]
+    sube = lambda ps, dz: [(t + np.array([0, 0, dz]), c) for t, c in ps]
+    fig, axes = plt.subplots(3, 2, figsize=(20, 25), facecolor="white")
+    vistas = [
+        ("Cerrada, con los cables enchufados", base + tapa + placa() + cables(), -25, 32),
+        ("Despiece", base + sube(placa(), 38) + sube(tapa, 85), -25, 22),
+        ("Placa apoyada en la base", base + placa(), -25, 45),
+        ("Tapa vista por dentro", tapa, 30, -40),
+        ("Desde arriba: pulsador y LED en sus orificios", base + tapa + placa(), 0, 89.9),
+        ("Pared de los conectores", base + tapa + placa(), 0, 4),
+    ]
+    for ax, (titulo, ps, az, el) in zip(axes.ravel(), vistas):
+        dibujar(ax, ps, az, el)
+        ax.set_title(titulo, fontsize=16, weight="bold", color="#222", pad=6)
     fig.tight_layout()
     out = os.path.join(HERE, "vistas.png")
-    fig.savefig(out, dpi=90, facecolor="white", bbox_inches="tight")
+    fig.savefig(out, dpi=80, facecolor="white", bbox_inches="tight")
     print("->", out)
